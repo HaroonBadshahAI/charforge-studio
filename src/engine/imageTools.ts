@@ -1260,3 +1260,183 @@ export function analyzeVrmSheet(source: HTMLCanvasElement): VrmCheckResult {
     landmarks,
   };
 }
+
+export interface AutoCutoutResult {
+  cutoutCanvas: HTMLCanvasElement;
+  isBusy: boolean;
+  plainScore: number;
+  isAlreadyTransparent: boolean;
+  message: string;
+}
+
+/** Automatically removes plain/green/solid backgrounds from any single character view and flags complex/busy ones */
+export function autoRemoveBackground(source: HTMLCanvasElement, tolerance = 20): AutoCutoutResult {
+  const c = scaleSource(source, 960);
+  const w = c.width;
+  const h = c.height;
+  const d = getCtx(c).getImageData(0, 0, w, h).data;
+
+  const border: number[] = [];
+  for (let x = 0; x < w; x += 2) border.push(x, (h - 1) * w + x);
+  for (let y = 0; y < h; y += 2) border.push(y * w, y * w + w - 1);
+
+  const transparentRatio = border.filter((i) => d[i * 4 + 3] < 24).length / Math.max(1, border.length);
+  if (transparentRatio > 0.65) {
+    // Already transparent PNG — crop tightly around opaque pixels
+    let x0 = w, x1 = 0, y0 = h, y1 = 0, count = 0;
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        if (d[(y * w + x) * 4 + 3] > 30) {
+          count++;
+          if (x < x0) x0 = x;
+          if (x > x1) x1 = x;
+          if (y < y0) y0 = y;
+          if (y > y1) y1 = y;
+        }
+      }
+    }
+    if (count > 50 && x1 > x0 && y1 > y0) {
+      const pad = Math.round(Math.max(8, (y1 - y0) * 0.03));
+      const out = makeCanvas(x1 - x0 + 2 * pad, y1 - y0 + 2 * pad);
+      getCtx(out).drawImage(c, x0, y0, x1 - x0, y1 - y0, pad, pad, x1 - x0, y1 - y0);
+      return {
+        cutoutCanvas: out,
+        isBusy: false,
+        plainScore: 1,
+        isAlreadyTransparent: true,
+        message: 'Transparent background ready.',
+      };
+    }
+    return {
+      cutoutCanvas: c,
+      isBusy: false,
+      plainScore: 1,
+      isAlreadyTransparent: true,
+      message: 'Transparent background ready.',
+    };
+  }
+
+  const med = (arr: number[]) => {
+    const sorted = arr.slice().sort((a, b) => a - b);
+    return sorted[sorted.length >> 1] ?? 0;
+  };
+  const bg: RGB = [0, 1, 2].map((ch) => med(border.map((i) => d[i * 4 + ch]))) as RGB;
+  const bgLab = rgbToLab(bg[0], bg[1], bg[2]);
+  const isGreen = bg[1] > bg[0] + 55 && bg[1] > bg[2] + 55;
+
+  const distToBg = (i: number) => {
+    const q = rgbToLab(d[i * 4], d[i * 4 + 1], d[i * 4 + 2]);
+    return Math.hypot((q[0] - bgLab[0]) * 0.55, q[1] - bgLab[1], q[2] - bgLab[2]);
+  };
+
+  const plainScore = border.filter((i) => distToBg(i) < 16).length / Math.max(1, border.length);
+  const isBusy = plainScore < 0.72;
+  const cutThresh = isGreen ? Math.max(26, tolerance + 6) : tolerance;
+
+  const mask = new Uint8Array(w * h).fill(1);
+  const isBg = (i: number) =>
+    d[i * 4 + 3] < 24 ||
+    distToBg(i) < cutThresh ||
+    (isGreen && d[i * 4 + 1] > Math.max(d[i * 4], d[i * 4 + 2]) + 36);
+
+  const Q = new Int32Array(w * h);
+  let qa = 0;
+  let qb = 0;
+  for (const i of border) {
+    if (mask[i] && isBg(i)) {
+      mask[i] = 0;
+      Q[qb++] = i;
+    }
+  }
+  while (qa < qb) {
+    const i = Q[qa++];
+    const x = i % w;
+    for (const j of [x ? i - 1 : -1, x < w - 1 ? i + 1 : -1, i - w, i + w]) {
+      if (j >= 0 && j < w * h && mask[j] && isBg(j)) {
+        mask[j] = 0;
+        Q[qb++] = j;
+      }
+    }
+  }
+  if (isGreen) {
+    for (let i = 0; i < w * h; i++) if (mask[i] && isBg(i)) mask[i] = 0;
+  }
+
+  // Keep largest foreground component so stray background specks are removed
+  const compId = new Int32Array(w * h).fill(-1);
+  let bestId = -1;
+  let bestCount = 0;
+  let bestBox = { x0: w, x1: 0, y0: h, y1: 0 };
+  let cid = 0;
+
+  for (let s = 0; s < w * h; s++) {
+    if (!mask[s] || compId[s] >= 0) continue;
+    qa = qb = 0;
+    Q[qb++] = s;
+    compId[s] = cid;
+    let cnt = 0;
+    let x0 = w, x1 = 0, y0 = h, y1 = 0;
+    while (qa < qb) {
+      const i = Q[qa++];
+      const x = i % w;
+      const y = (i / w) | 0;
+      cnt++;
+      if (x < x0) x0 = x;
+      if (x > x1) x1 = x;
+      if (y < y0) y0 = y;
+      if (y > y1) y1 = y;
+      for (const j of [x ? i - 1 : -1, x < w - 1 ? i + 1 : -1, i - w, i + w]) {
+        if (j >= 0 && j < w * h && mask[j] && compId[j] < 0) {
+          compId[j] = cid;
+          Q[qb++] = j;
+        }
+      }
+    }
+    if (cnt > bestCount) {
+      bestCount = cnt;
+      bestId = cid;
+      bestBox = { x0, x1, y0, y1 };
+    }
+    cid++;
+  }
+
+  const fullClean = makeCanvas(w, h);
+  const fg = getCtx(fullClean);
+  const outImg = fg.createImageData(w, h);
+  for (let i = 0; i < w * h; i++) {
+    if (bestId >= 0 && compId[i] === bestId) {
+      const p = i * 4;
+      let G = d[p + 1];
+      if (isGreen && !(mask[i - 2] && mask[i + 2] && mask[i - 2 * w] && mask[i + 2 * w])) {
+        G = Math.min(G, Math.max(d[p], d[p + 2]));
+      }
+      outImg.data[p] = d[p];
+      outImg.data[p + 1] = G;
+      outImg.data[p + 2] = d[p + 2];
+      outImg.data[p + 3] = 255;
+    }
+  }
+  fg.putImageData(outImg, 0, 0);
+
+  let cutoutCanvas = fullClean;
+  if (bestCount > 50 && bestBox.x1 > bestBox.x0 && bestBox.y1 > bestBox.y0) {
+    const bw = bestBox.x1 - bestBox.x0;
+    const bh = bestBox.y1 - bestBox.y0;
+    const pad = Math.round(Math.max(8, bh * 0.03));
+    cutoutCanvas = makeCanvas(bw + 2 * pad, bh + 2 * pad);
+    getCtx(cutoutCanvas).drawImage(fullClean, bestBox.x0, bestBox.y0, bw, bh, pad, pad, bw, bh);
+  }
+
+  return {
+    cutoutCanvas,
+    isBusy,
+    plainScore,
+    isAlreadyTransparent: false,
+    message: isBusy
+      ? 'Complex background detected — tap "Clean Background" below to tidy the edges.'
+      : isGreen
+        ? 'Green screen removed automatically.'
+        : 'Plain background removed automatically.',
+  };
+}
+

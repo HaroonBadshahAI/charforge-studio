@@ -246,6 +246,71 @@ export function createDemoCharacterSheet(): HTMLCanvasElement {
   return c;
 }
 
+/** Generates separate Front, Back, and Left Side views for multi-view demo testing */
+export function createDemoMultiViews(): {
+  front: HTMLCanvasElement;
+  back: HTMLCanvasElement;
+  left: HTMLCanvasElement;
+} {
+  const makeSingle = (isBack: boolean) => {
+    const c = makeCanvas(600, 800);
+    const g = getCtx(c);
+    g.fillStyle = '#00ff00';
+    g.fillRect(0, 0, c.width, c.height);
+    drawCharacterView(g, 300, 1.05, isBack);
+    return c;
+  };
+
+  // Side profile silhouette (Left view facing right)
+  const left = makeCanvas(500, 800);
+  const g = getCtx(left);
+  g.fillStyle = '#00ff00';
+  g.fillRect(0, 0, left.width, left.height);
+  g.save();
+  g.translate(250, 50 * 1.05);
+  g.scale(1.05, 1.05);
+  // Head profile
+  g.fillStyle = '#f2c1a0';
+  g.beginPath();
+  g.ellipse(4, 80, 44, 52, 0, 0, Math.PI * 2);
+  g.fill();
+  // Hair back
+  g.fillStyle = '#2c221e';
+  g.beginPath();
+  g.ellipse(-10, 74, 46, 54, 0, Math.PI * 0.4, Math.PI * 1.85);
+  g.fill();
+  // Neck
+  g.fillStyle = '#f2c1a0';
+  g.fillRect(-14, 124, 28, 34);
+  // Torso side depth (with subtle hood/backpack curve)
+  g.fillStyle = '#1271c8';
+  g.beginPath();
+  g.roundRect(-36, 150, 74, 214, 24);
+  g.fill();
+  // Arm side
+  g.fillStyle = '#1d4ed8';
+  g.beginPath();
+  g.roundRect(-16, 166, 36, 178, 16);
+  g.fill();
+  // Leg side
+  g.fillStyle = '#1e293b';
+  g.beginPath();
+  g.roundRect(-24, 356, 50, 266, 16);
+  g.fill();
+  // Shoe extending forward
+  g.fillStyle = '#fba100';
+  g.beginPath();
+  g.roundRect(-24, 616, 86, 34, 12);
+  g.fill();
+  g.restore();
+
+  return {
+    front: makeSingle(false),
+    back: makeSingle(true),
+    left,
+  };
+}
+
 /** Generates 8 walking stick-character demo frames for the Flipbook tool */
 export function createDemoFlipbookFrames(): HTMLCanvasElement[] {
   const frames: HTMLCanvasElement[] = [];

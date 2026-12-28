@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react';
-import { Box, Moon, Sun, Wrench } from 'lucide-react';
-import { GuidedWizard } from './components/GuidedWizard';
+import { Box, Home, Moon, Sun, Wrench } from 'lucide-react';
+import { LandingPage } from './components/LandingPage';
+import { GuidedWizard, type MultiViewSet } from './components/GuidedWizard';
 import { PictureToolbox, type ToolboxTab } from './components/PictureToolbox';
+import { createDemoMultiViews } from './engine/demoAssets';
 
 function getSystemDark(): boolean {
   return window.matchMedia?.('(prefers-color-scheme: dark)').matches ?? false;
@@ -15,10 +17,10 @@ function getEffectiveDark(): boolean {
 }
 
 export default function App() {
-  const [mode, setMode] = useState<'wizard' | 'toolbox'>('wizard');
+  const [page, setPage] = useState<'landing' | 'studio' | 'toolbox'>('landing');
   const [toolboxTab, setToolboxTab] = useState<ToolboxTab>('code');
-  const [sharedImage, setSharedImage] = useState<HTMLCanvasElement | null>(null);
-  const [sharedName, setSharedName] = useState('character');
+  const [views, setViews] = useState<MultiViewSet>({ front: null, back: null, left: null, right: null });
+  const [characterName, setCharacterName] = useState('character');
   const [isDark, setIsDark] = useState<boolean>(() => getEffectiveDark());
 
   useEffect(() => {
@@ -52,50 +54,63 @@ export default function App() {
     setIsDark(target === 'dark');
   };
 
-  const handleImageChange = (canvas: HTMLCanvasElement, name: string) => {
-    setSharedImage(canvas);
-    setSharedName(name);
+  const handleViewsChange = (next: MultiViewSet, name?: string) => {
+    setViews(next);
+    if (name) setCharacterName(name);
   };
 
-  const handleSendToWizard = (canvas: HTMLCanvasElement, name: string) => {
-    setSharedImage(canvas);
-    setSharedName(name);
-    setMode('wizard');
+  const handleTryDemo = () => {
+    const demo = createDemoMultiViews();
+    setViews({ front: demo.front, back: demo.back, left: demo.left, right: null });
+    setCharacterName('demo-hero');
+    setPage('studio');
   };
 
   return (
     <div>
       <header className="app-header">
         <div className="header-inner">
-          <div className="brand">
-            <div className="brand-mark" aria-hidden="true">
-              CF
-            </div>
+          <button
+            type="button"
+            className="brand-btn"
+            onClick={() => setPage('landing')}
+            aria-label="Go to CharForge Studio home"
+          >
+            <img src="/brand-logo.png" alt="" className="brand-logo-img" />
             <div className="brand-text">
               <h1>CharForge Studio</h1>
-              <span>Code & Image → 3D · Auto-Rig · VRM · CMU Motion · Video</span>
+              <span>0-Cost 3D · Auto-Rig · VRM · CMU Motion</span>
             </div>
-          </div>
+          </button>
 
-          <div className="mode-switch" role="group" aria-label="Workspace mode">
-            <button
-              type="button"
-              aria-pressed={mode === 'wizard'}
-              onClick={() => setMode('wizard')}
-            >
-              <Box size={16} /> Create 3D (Step-by-Step)
-            </button>
-            <button
-              type="button"
-              aria-pressed={mode === 'toolbox'}
-              onClick={() => setMode('toolbox')}
-            >
-              <Wrench size={16} /> Picture Toolbox (8)
-            </button>
-          </div>
+          {page !== 'landing' && (
+            <div className="mode-switch" role="group" aria-label="Workspace navigation">
+              <button
+                type="button"
+                aria-pressed={false}
+                onClick={() => setPage('landing')}
+              >
+                <Home size={15} /> Home
+              </button>
+              <button
+                type="button"
+                aria-pressed={page === 'studio'}
+                onClick={() => setPage('studio')}
+              >
+                <Box size={15} /> 3D Studio
+              </button>
+              <button
+                type="button"
+                aria-pressed={page === 'toolbox'}
+                onClick={() => setPage('toolbox')}
+              >
+                <Wrench size={15} /> Toolbox (8)
+              </button>
+            </div>
+          )}
 
           <div className="header-actions">
-            <span className="badge-free">$0 Cost · 100% In-Browser</span>
+            <span className="badge-free">$0 Cost · Local</span>
             <button
               type="button"
               className="icon-btn"
@@ -110,23 +125,40 @@ export default function App() {
       </header>
 
       <main className="main-shell">
-        {mode === 'wizard' ? (
-          <GuidedWizard
-            sharedImage={sharedImage}
-            sharedName={sharedName}
-            onImageChange={handleImageChange}
-            onOpenCutoutToolbox={() => {
-              setToolboxTab('cutout');
-              setMode('toolbox');
+        {page === 'landing' && (
+          <LandingPage
+            onOpenStudio={() => setPage('studio')}
+            onTryDemo={handleTryDemo}
+            onOpenToolbox={() => {
+              setToolboxTab('code');
+              setPage('toolbox');
             }}
           />
-        ) : (
+        )}
+
+        {page === 'studio' && (
+          <GuidedWizard
+            views={views}
+            characterName={characterName}
+            onViewsChange={handleViewsChange}
+            onBackToHome={() => setPage('landing')}
+          />
+        )}
+
+        {page === 'toolbox' && (
           <PictureToolbox
-            sharedImage={sharedImage}
-            sharedName={sharedName}
+            sharedImage={views.front}
+            sharedName={characterName}
             initialTab={toolboxTab}
-            onImageChange={handleImageChange}
-            onSendToWizard={handleSendToWizard}
+            onImageChange={(canvas, name) => {
+              setViews((prev) => ({ ...prev, front: canvas }));
+              setCharacterName(name);
+            }}
+            onSendToWizard={(canvas, name) => {
+              setViews((prev) => ({ ...prev, front: canvas }));
+              setCharacterName(name);
+              setPage('studio');
+            }}
           />
         )}
       </main>
