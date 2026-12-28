@@ -129,15 +129,17 @@ export const Viewport3D = forwardRef<Viewport3DHandle, Viewport3DProps>(function
     controls.update();
     controlsRef.current = controls;
 
-    // Clean 3-point studio lighting
-    const hemi = new THREE.HemisphereLight(0xffffff, 0x44403c, 1.15);
+    // Bright, even VRM/anime-style studio lighting (prevents dark shadows on face/chin and lights both front & back)
+    const ambient = new THREE.AmbientLight(0xffffff, 0.92);
+    scene.add(ambient);
+    const hemi = new THREE.HemisphereLight(0xffffff, 0xd8dee9, 0.78);
     scene.add(hemi);
-    const keyLight = new THREE.DirectionalLight(0xfffbeb, 1.35);
-    keyLight.position.set(2.5, 4.2, 3.2);
+    const keyLight = new THREE.DirectionalLight(0xffffff, 0.62);
+    keyLight.position.set(1.6, 2.2, 3.6);
     scene.add(keyLight);
-    const rimLight = new THREE.DirectionalLight(0xdbeafe, 0.65);
-    rimLight.position.set(-2.5, 2.2, -3.0);
-    scene.add(rimLight);
+    const backFill = new THREE.DirectionalLight(0xf8fafc, 0.48);
+    backFill.position.set(-1.6, 1.5, -3.4);
+    scene.add(backFill);
 
     const grid = new THREE.GridHelper(6, 18, 0x57534e, 0x2e2c28);
     scene.add(grid);
@@ -268,8 +270,8 @@ export const Viewport3D = forwardRef<Viewport3DHandle, Viewport3DProps>(function
 
       const mat = new THREE.MeshStandardMaterial({
         map: tex,
-        roughness: 0.65,
-        metalness: 0.04,
+        roughness: 0.9,
+        metalness: 0.0,
         side: THREE.DoubleSide,
         wireframe,
       });

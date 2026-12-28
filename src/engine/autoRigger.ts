@@ -336,8 +336,8 @@ export function buildRiggedCharacter(
 
   const material = new THREE.MeshStandardMaterial({
     map: texture,
-    roughness: 0.65,
-    metalness: 0.04,
+    roughness: 0.9,
+    metalness: 0.0,
     side: THREE.DoubleSide,
   });
 

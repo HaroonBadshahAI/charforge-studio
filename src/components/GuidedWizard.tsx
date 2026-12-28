@@ -96,9 +96,9 @@ export const GuidedWizard: React.FC<GuidedWizardProps> = ({
   const [vrmAnalysis, setVrmAnalysis] = useState<VrmCheckResult | null>(null);
 
   // Step 3: 3D Mesh
-  const [meshMode, setMeshMode] = useState<MeshMode>('inflate');
+  const [meshMode, setMeshMode] = useState<MeshMode>('humanoid');
   const [meshDepth, setMeshDepth] = useState(1.0);
-  const [meshSmooth, setMeshSmooth] = useState(3);
+  const [meshSmooth, setMeshSmooth] = useState(4);
   const [wireframe, setWireframe] = useState(false);
   const [mirrorFrontOnBack, setMirrorFrontOnBack] = useState(false);
   const [meshData, setMeshData] = useState<GeneratedMeshData | null>(null);
@@ -166,6 +166,29 @@ export const GuidedWizard: React.FC<GuidedWizardProps> = ({
       const frontCut = nextCutouts.front?.cutoutCanvas;
       if (frontCut) {
         const lmCheck = analyzeVrmSheet(frontCut);
+        // Update the "Front and back views" check to reflect all separate multi-view slots!
+        const hasBack = Boolean(nextCutouts.back);
+        const sideCount = (nextCutouts.left ? 1 : 0) + (nextCutouts.right ? 1 : 0);
+        lmCheck.checks = lmCheck.checks.map((item) => {
+          if (item.title === 'Front and back views') {
+            if (hasBack) {
+              return {
+                status: 'ok',
+                title: 'Multi-view reference set',
+                detail:
+                  sideCount > 0
+                    ? `Front + Back + ${sideCount} Side view${sideCount > 1 ? 's' : ''} ready for 3D.`
+                    : 'Front and Back views ready for 3D.',
+              };
+            }
+            return {
+              status: 'warn',
+              title: 'Back view optional',
+              detail: 'Only Front uploaded. Clean neutral back will be generated (upload Back for real back art).',
+            };
+          }
+          return item;
+        });
         setVrmAnalysis(lmCheck);
         setPins(computeInitialPins(lmCheck.landmarks));
       }
@@ -187,7 +210,7 @@ export const GuidedWizard: React.FC<GuidedWizardProps> = ({
         mode: meshMode,
         depth: meshDepth,
         smoothness: meshSmooth,
-        resolution: 88,
+        resolution: 140,
         mirrorFrontIfNoBack: mirrorFrontOnBack,
       },
       cutouts.left?.cutoutCanvas ?? null,
